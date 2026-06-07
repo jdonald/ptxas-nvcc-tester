@@ -1,0 +1,35 @@
+name: ptxas/nvcc feature tests
+
+# Runs the whole suite on an ordinary GPU-less GitHub runner: nvcc/ptxas build
+# the cubins and cuobjdump inspects them. No GPU/driver is required.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  feature-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA compiler + cuobjdump (no full toolkit, no driver)
+        run: |
+          set -eux
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          # Only the pieces the suite needs: the compiler driver, ptxas, and cuobjdump.
+          sudo apt-get install -y --no-install-recommends \
+            cuda-nvcc-12-9 cuda-cuobjdump-12-9
+          echo "/usr/local/cuda-12.9/bin" >> "$GITHUB_PATH"
+
+      - name: Toolkit info
+        run: |
+          nvcc --version
+          python3 run_tests.py --list-arch
+
+      - name: Run feature suite
+        run: python3 run_tests.py -v
