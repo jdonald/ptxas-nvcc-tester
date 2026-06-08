@@ -1,23 +1,20 @@
 //@ name: rubin_codegen_probe
 //@ family: Rubin
-//@ arch_any: sm_110a, sm_110, sm_115a, sm_115, sm_130a, sm_130
-//@ feature: Next-gen (Rubin) architecture code generation probe
-//@ desc: Probe whether the installed toolkit can already target a Rubin-class SM and emit a valid binary
+//@ arch_any: sm_110a, sm_110, sm_110f
+//@ feature: Rubin (sm_110) architecture code generation
+//@ desc: Validate the toolkit targets a Rubin-class SM and emits valid SASS
+//@ expect_sass: FFMA
 //
-// NOTE: At the time of writing, the compute capability for NVIDIA "Rubin" has
-// not been published. The arch_any list above is a set of best-effort
-// placeholders -- the harness builds whichever candidate the installed
-// nvcc/ptxas actually supports, and reports SKIP if none are (every shipping
-// toolkit today). The moment a CUDA release adds the real Rubin target, either
-// it is already in this list (and the test goes live automatically) or you add
-// it here.
+// NVIDIA "Rubin" is compute capability sm_110 (with the sm_110a accelerated and
+// sm_110f family-specific variants), available since CUDA 13.0. The arch_any
+// list lets the harness build whichever Rubin variant the installed toolkit
+// supports, and report SKIP on toolkits older than 13.0 that lack it.
 //
-// Tip: run `python3 run_tests.py --list-arch` to see exactly which SMs your
-// toolkit supports -- that is the ground truth for whether Rubin is available.
+// Run `python3 run_tests.py --list-arch` to see exactly which SMs your toolkit
+// supports -- on CUDA 13.x you should see sm_110/sm_110a/sm_110f listed.
 //
-// We keep the kernel deliberately simple (no inline PTX) so it depends only on
-// the SM existing, not on any specific new instruction whose syntax we cannot
-// yet know.
+// This kernel is plain CUDA C++ (no inline PTX): a fused multiply-add, which we
+// confirm lowers to an FFMA instruction in the Rubin SASS via cuobjdump.
 
 extern "C" __global__ void rubin_codegen_probe(const float* a, const float* b,
                                                float* out) {

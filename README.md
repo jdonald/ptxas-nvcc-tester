@@ -16,16 +16,13 @@ It covers features introduced across four generations:
 | **Ampere** (A100)    | `sm_80`   | 11.0 | `cp.async`/LDGSTS, TF32/BF16/INT8/FP64 tensor-core MMA, `mbarrier`, `redux.sync` |
 | **Hopper** (H100)    | `sm_90a`  | 12.0 | WGMMA, TMA (`cp.async.bulk.tensor`), thread-block clusters + distributed shared memory, **multi-CTA TMA multicast**, FP8 (E4M3/E5M2), `setmaxnreg`, `elect.sync` |
 | **Blackwell** (B200) | `sm_100a` | 12.8 | Tensor Memory (`tcgen05.alloc`/`ld`/`st`), 5th-gen MMA (`tcgen05.mma`), **2-CTA cooperative MMA** (`cta_group::2`), narrow precision FP8/FP6/FP4 (`kind::f8f6f4`) |
-| **Rubin** (next-gen) | `sm_110a`*| TBD  | Forward-looking codegen probe (auto-skips until a toolkit supports it) |
+| **Rubin**            | `sm_110a` | 13.0 | Rubin codegen + `FFMA` SASS check; Tensor-Memory MMA (`tcgen05.mma`) carried forward to `sm_110a` |
 
-\* NVIDIA has not published Rubin's compute capability yet, so the probe uses
-`//@ arch_any:` with a list of candidate SMs (`sm_110a`, `sm_110`, `sm_115a`, …)
-and builds whichever one the installed toolkit actually supports — otherwise it
-SKIPs. **Will a newer toolkit (e.g. CUDA 13.x) make Rubin work?** Only if that
-toolkit's `ptxas` ships a Rubin `sm_` target; that is the gating factor and you
-can check it directly with `python3 run_tests.py --list-arch`. If the real SM
-turns out to differ from every candidate, add it to the `arch_any` line in
-`tests/rubin/rubin_probe.cu` and the test goes live — no harness change needed.
+Rubin is **compute capability `sm_110`** (with `sm_110a` accelerated and `sm_110f`
+family variants), available since **CUDA 13.0** — verified here against CUDA
+13.3. The Rubin tests use `//@ arch_any:` so the harness builds whichever Rubin
+variant the toolkit supports and SKIPs on toolkits older than 13.0. Check what
+your toolkit targets with `python3 run_tests.py --list-arch`.
 
 Tests whose target architecture isn't supported by your installed toolkit are
 reported as **SKIP**, so an older CUDA still passes its relevant subset.
@@ -34,15 +31,21 @@ reported as **SKIP**, so an older CUDA still passes its relevant subset.
 
 ## 1. Install dependencies
 
-You need three command-line tools from the CUDA toolkit: **`nvcc`**, **`ptxas`**
-(pulled in by nvcc), and **`cuobjdump`**. Plus a host C++ compiler (`gcc`/`g++`)
-and Python 3.8+.
+You need four command-line tools from the CUDA toolkit: **`nvcc`**, **`ptxas`**
+(pulled in by nvcc), **`cuobjdump`**, and **`nvdisasm`** (`cuobjdump -sass` shells
+out to it — without it, SASS checks are skipped rather than run). Plus a host
+C++ compiler (`gcc`/`g++`) and Python 3.8+.
+
+> **Rubin needs CUDA 13.0 or newer** (`sm_110`). Blackwell (`sm_100a`) needs
+> CUDA 12.8+, Hopper (`sm_90a`) 12.0+, Ampere (`sm_80`) 11.0+. The suite
+> auto-skips anything your toolkit can't target.
 
 ### Recommended: NVIDIA's apt repo (latest — needed for Hopper/Blackwell)
 
-The distro-packaged CUDA is often too old to know about `sm_90a`/`sm_100a`. Use
-NVIDIA's repo to get a recent toolkit. On **Ubuntu 24.04** (use `ubuntu2204`
-for 22.04, `debian12` for Debian 12):
+The distro-packaged CUDA is often too old to know about `sm_90a`/`sm_100a`/`sm_110a`.
+Use NVIDIA's repo to get a recent toolkit. On **Ubuntu 24.04** (use `ubuntu2204`
+for 22.04, `debian12` for Debian 12). Pick a version for the arches you want —
+**13-0** (or newer) to include Rubin:
 
 ```bash
 # Add NVIDIA's CUDA apt repository
@@ -51,19 +54,33 @@ sudo dpkg -i cuda-keyring_1.1-1_all.deb
 sudo apt-get update
 
 # Option A — minimal: just the compiler + binary-analysis tools (what this suite needs)
+#   note: cuda-nvdisasm-* is required for the SASS checks (cuobjdump -sass uses it)
 sudo apt-get install -y --no-install-recommends \
-    cuda-nvcc-12-9 cuda-cuobjdump-12-9 build-essential python3
+    cuda-nvcc-13-0 cuda-cuobjdump-13-0 cuda-nvdisasm-13-0 build-essential python3
 
-# Option B — the whole toolkit
-sudo apt-get install -y cuda-toolkit-12-9 build-essential python3
+# Option B — the whole toolkit (simplest; includes nvdisasm)
+sudo apt-get install -y cuda-toolkit-13-0 build-essential python3
 
 # Put the tools on PATH (add to ~/.bashrc to make it permanent)
-export PATH=/usr/local/cuda-12.9/bin:$PATH
+export PATH=/usr/local/cuda-13.0/bin:$PATH
 ```
 
-> Want Blackwell (`sm_100a`) coverage? Use CUDA **12.8 or newer**. Hopper
-> (`sm_90a`) needs **12.0+**; Ampere (`sm_80`) works on **11.0+**. The suite
-> auto-skips anything your toolkit can't target.
+Older toolkits work for earlier arches — just swap the version suffix (e.g.
+`cuda-nvcc-12-9` / `cuda-toolkit-12-9` and `/usr/local/cuda-12.9/bin`); those
+cover Ampere/Hopper/Blackwell and SKIP Rubin.
+
+### No-sudo alternative: pip wheels (GPU-less, no root)
+
+NVIDIA publishes the tools as pip wheels, handy for CI or a venv without root.
+For CUDA 13 the packages dropped the `-cuXX` suffix:
+
+```bash
+pip install nvidia-cuda-nvcc nvidia-cuda-cuobjdump nvidia-cuda-nvdisasm
+# the binaries land under <site-packages>/nvidia/cu13/bin — put that on PATH, e.g.:
+export PATH="$(python3 -c 'import nvidia, os; print(os.path.join(nvidia.__path__[0], "cu13", "bin"))'):$PATH"
+```
+
+(For CUDA 12, the equivalents are `nvidia-cuda-nvcc-cu12`, etc.)
 
 ### Quick alternative: distribution package (Ampere-era only)
 
@@ -82,7 +99,7 @@ The harness finds the tools on `PATH`, via `$CUDA_HOME`, or under
 `/usr/local/cuda*`. Confirm they're visible:
 
 ```bash
-nvcc --version && cuobjdump --version
+nvcc --version && cuobjdump --version && nvdisasm --version
 ```
 
 ---
@@ -171,9 +188,11 @@ For each test, against its target architecture:
    the test **FAILs** — this step alone proves ptxas can emit a binary using it.
 2. **PTX binary analysis** — `cuobjdump -ptx` extracts PTX from the fatbin; the
    test's `expect_ptx` patterns must be present.
-3. **SASS binary analysis** — `cuobjdump -sass` disassembles the machine code;
-   `expect_sass` patterns (e.g. `LDGSTS`, `HMMA`, `DMMA`, `IMMA`, `GMMA`) must be
-   present where the SASS mnemonic is well-known.
+3. **SASS binary analysis** — `cuobjdump -sass` (which uses `nvdisasm`)
+   disassembles the machine code; `expect_sass` patterns (e.g. `LDGSTS`, `HMMA`,
+   `DMMA`, `IMMA`, `GMMA`, `FFMA`) must be present where the SASS mnemonic is
+   well-known. If `nvdisasm` isn't installed, these checks are skipped (with a
+   warning) rather than failed, so PTX + arch checks still run.
 4. **Arch sanity** — the fatbin must actually target the requested SM.
 
 Everything operates on the compiled artifact, never on a running kernel — which
@@ -205,6 +224,6 @@ it up automatically; no registration needed.
 ## 7. Continuous integration
 
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) installs only
-`cuda-nvcc` + `cuda-cuobjdump` (no full toolkit, no driver) on a standard
-`ubuntu-24.04` runner and runs the suite — a working example of validating
-GPU architectural codegen entirely without a GPU.
+`cuda-nvcc` + `cuda-cuobjdump` + `cuda-nvdisasm` (no full toolkit, no driver) on
+a standard `ubuntu-24.04` runner and runs the suite — a working example of
+validating GPU architectural codegen, through Rubin, entirely without a GPU.

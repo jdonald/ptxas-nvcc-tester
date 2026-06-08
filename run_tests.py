@@ -92,6 +92,7 @@ class Toolchain:
     nvcc: str
     cuobjdump: str
     version: str = ""
+    nvdisasm: str | None = None   # cuobjdump -sass shells out to this; optional
 
     @property
     def cuda_version_tuple(self):
@@ -128,7 +129,8 @@ def discover_toolchain() -> Toolchain | None:
         ver = subprocess.run([nvcc, "--version"], capture_output=True, text=True).stdout
     except OSError:
         ver = ""
-    return Toolchain(nvcc=nvcc, cuobjdump=cuobjdump, version=ver)
+    return Toolchain(nvcc=nvcc, cuobjdump=cuobjdump, version=ver,
+                     nvdisasm=find_tool("nvdisasm"))
 
 
 # --------------------------------------------------------------------------- #
@@ -310,12 +312,18 @@ def run_test(tc: Toolchain, t: Test, keep: bool, verbose: bool) -> Result:
     # 2/3. Disassemble the *binary* with cuobjdump -------------------------- #
     ptx = subprocess.run([tc.cuobjdump, "-ptx", str(fatbin)],
                          capture_output=True, text=True).stdout
-    sass = subprocess.run([tc.cuobjdump, "-sass", str(fatbin)],
-                          capture_output=True, text=True).stdout
+    # cuobjdump -sass shells out to nvdisasm; only attempt it if we found one.
+    sass = ""
+    sass_available = tc.nvdisasm is not None
+    if sass_available:
+        env = dict(os.environ, NVDISASM_PATH=str(Path(tc.nvdisasm).parent))
+        sass = subprocess.run([tc.cuobjdump, "-sass", str(fatbin)],
+                              capture_output=True, text=True, env=env).stdout
 
     if keep:
         (BUILD_DIR / f"{t.name}.ptx.txt").write_text(ptx)
-        (BUILD_DIR / f"{t.name}.sass.txt").write_text(sass)
+        if sass_available:
+            (BUILD_DIR / f"{t.name}.sass.txt").write_text(sass)
 
     details: list[str] = []
     ok = True
@@ -325,16 +333,20 @@ def run_test(tc: Toolchain, t: Test, keep: bool, verbose: bool) -> Result:
         details.append(f"  PTX  /{pat}/ : {'found' if m else 'MISSING'}")
     ok = ok and ptx_ok
 
-    sass_ok, sass_rows = _check_patterns(sass, t.expect_sass, require_all=True)
-    for pat, m in sass_rows:
-        details.append(f"  SASS /{pat}/ : {'found' if m else 'MISSING'}")
-    ok = ok and sass_ok
+    has_sass_expect = bool(t.expect_sass or t.expect_sass_any)
+    if has_sass_expect and not sass_available:
+        details.append("  SASS checks skipped (nvdisasm not found — see README)")
+    elif sass_available:
+        sass_ok, sass_rows = _check_patterns(sass, t.expect_sass, require_all=True)
+        for pat, m in sass_rows:
+            details.append(f"  SASS /{pat}/ : {'found' if m else 'MISSING'}")
+        ok = ok and sass_ok
 
-    if t.expect_sass_any:
-        any_ok, any_rows = _check_patterns(sass, t.expect_sass_any, require_all=False)
-        shown = ", ".join(f"{p}{'+' if m else '-'}" for p, m in any_rows)
-        details.append(f"  SASS any-of [{shown}] : {'ok' if any_ok else 'NONE matched'}")
-        ok = ok and any_ok
+        if t.expect_sass_any:
+            any_ok, any_rows = _check_patterns(sass, t.expect_sass_any, require_all=False)
+            shown = ", ".join(f"{p}{'+' if m else '-'}" for p, m in any_rows)
+            details.append(f"  SASS any-of [{shown}] : {'ok' if any_ok else 'NONE matched'}")
+            ok = ok and any_ok
 
     # 4. Architecture sanity check ----------------------------------------- #
     _, real = arch_to_virtual_real(arch)
@@ -408,7 +420,14 @@ def main() -> int:
     first_line = tc.version.strip().splitlines()[-1] if tc.version.strip() else "unknown"
     print(f"  nvcc      : {tc.nvcc}")
     print(f"  cuobjdump : {tc.cuobjdump}")
+    print(f"  nvdisasm  : {tc.nvdisasm or yellow('not found — SASS checks will be skipped')}")
     print(f"  version   : {first_line}")
+
+    if tc.nvdisasm is None:
+        print(yellow("\nWARNING: 'nvdisasm' was not found. 'cuobjdump -sass' needs it to "
+                     "disassemble\n         SASS, so SASS assertions are skipped (PTX + arch "
+                     "checks still run).\n         Install it (e.g. apt 'cuda-nvdisasm-*') for "
+                     "full binary analysis."))
 
     if args.list_arch:
         print(bold("\nSupported GPU architectures:"))
