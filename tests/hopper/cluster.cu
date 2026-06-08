@@ -7,6 +7,7 @@
 //@ expect_ptx: barrier\.cluster\.wait
 //@ expect_ptx: mapa\.shared::cluster
 //@ expect_ptx: %cluster_ctarank
+//@ expect_sass: UCGABAR
 //
 // Hopper introduced thread-block clusters: a group of CTAs that can synchronise
 // at cluster scope (barrier.cluster) and directly address each other's shared

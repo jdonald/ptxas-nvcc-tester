@@ -189,10 +189,12 @@ For each test, against its target architecture:
 2. **PTX binary analysis** — `cuobjdump -ptx` extracts PTX from the fatbin; the
    test's `expect_ptx` patterns must be present.
 3. **SASS binary analysis** — `cuobjdump -sass` (which uses `nvdisasm`)
-   disassembles the machine code; `expect_sass` patterns (e.g. `LDGSTS`, `HMMA`,
-   `DMMA`, `IMMA`, `GMMA`, `FFMA`) must be present where the SASS mnemonic is
-   well-known. If `nvdisasm` isn't installed, these checks are skipped (with a
-   warning) rather than failed, so PTX + arch checks still run.
+   disassembles the machine code; `expect_sass` patterns must be present. Nearly
+   every test pins the real SASS mnemonic (e.g. `LDGSTS`, `HMMA`, `DMMA`, `IMMA`,
+   `REDUX`, `HGMMA`, `UTMALDG`, `UCGABAR`, `ELECT`, `F2FP`, `ATOMS.ARRIVE`,
+   `LDTM`/`STTM`, `UTCHMMA`/`UTCQMMA`, `FFMA`). If `nvdisasm` isn't installed,
+   these checks are skipped (with a warning) rather than failed, so PTX + arch
+   checks still run.
 4. **Arch sanity** — the fatbin must actually target the requested SM.
 
 Everything operates on the compiled artifact, never on a running kernel — which

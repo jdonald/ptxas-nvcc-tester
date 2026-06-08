@@ -5,6 +5,7 @@
 //@ desc: Rubin (sm_110a) still accepts the Blackwell-generation tensor-memory MMA path
 //@ expect_ptx: tcgen05\.mma\.cta_group::1\.kind::f16
 //@ expect_ptx: tcgen05\.commit\.cta_group::1
+//@ expect_sass: UTCHMMA
 //
 // Rubin builds on Blackwell's Tensor Memory tensor cores: the tcgen05 MMA path
 // (single-thread issue, shared-memory matrix descriptors, accumulation into

@@ -5,6 +5,7 @@
 //@ desc: Ampere mbarrier arrive/wait shared-memory barrier objects
 //@ expect_ptx: mbarrier\.init\.shared
 //@ expect_ptx: mbarrier\.arrive\.shared
+//@ expect_sass: ATOMS\.ARRIVE
 //
 // Ampere introduced mbarrier shared-memory barrier objects used to track
 // completion of asynchronous operations (e.g. cp.async).

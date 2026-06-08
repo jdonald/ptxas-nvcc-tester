@@ -4,6 +4,7 @@
 //@ feature: Multi-CTA communication via TMA cluster multicast
 //@ desc: One TMA load broadcast into the shared memory of multiple CTAs in a cluster (2-CTA+ communication)
 //@ expect_ptx: cp\.async\.bulk\.tensor\.2d\.shared::cluster\.global\.tile\.mbarrier::complete_tx::bytes\.multicast::cluster
+//@ expect_sass: UTMALDG\.2D\.MULTICAST
 //
 // A key Hopper inter-CTA communication primitive: a single TMA tensor copy whose
 // result is multicast into the shared memory of several CTAs of the cluster,

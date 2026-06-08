@@ -5,8 +5,7 @@
 //@ desc: Hopper TMA: hardware-accelerated global<->shared tiled tensor copy driven by a tensor map
 //@ expect_ptx: cp\.async\.bulk\.tensor\.2d\.shared
 //@ expect_ptx: mbarrier\.arrive\.expect_tx
-//@ expect_sass_any: UTMALDG
-//@ expect_sass_any: UBLKCP
+//@ expect_sass: UTMALDG
 //
 // Hopper's Tensor Memory Accelerator (TMA) performs bulk, multi-dimensional
 // global<->shared copies described by a "tensor map" object, with completion

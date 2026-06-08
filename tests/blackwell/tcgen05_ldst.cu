@@ -6,6 +6,8 @@
 //@ expect_ptx: tcgen05\.ld\.sync\.aligned\.32x32b\.x4\.b32
 //@ expect_ptx: tcgen05\.st\.sync\.aligned\.32x32b\.x4\.b32
 //@ expect_ptx: tcgen05\.wait::ld
+//@ expect_sass: LDTM
+//@ expect_sass: STTM
 //
 // Results of a 5th-gen tensor-core MMA land in Tensor Memory; tcgen05.ld brings
 // them into registers (and tcgen05.st writes registers back to TMEM).

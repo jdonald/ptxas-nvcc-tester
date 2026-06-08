@@ -4,6 +4,7 @@
 //@ feature: Narrow-precision MMA: FP8/FP6/FP4 (tcgen05.mma kind::f8f6f4)
 //@ desc: Blackwell mixed sub-byte (FP8/FP6/FP4) tensor-core MMA path
 //@ expect_ptx: tcgen05\.mma\.cta_group::1\.kind::f8f6f4
+//@ expect_sass: UTCQMMA
 //
 // Blackwell's 5th-gen tensor cores add sub-byte formats. The f8f6f4 MMA kind
 // covers the FP8/FP6/FP4 operand family used for low-precision inference.

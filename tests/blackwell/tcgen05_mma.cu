@@ -6,6 +6,7 @@
 //@ expect_ptx: tcgen05\.mma\.cta_group::1\.kind::f16
 //@ expect_ptx: tcgen05\.fence
 //@ expect_ptx: tcgen05\.commit\.cta_group::1
+//@ expect_sass: UTCHMMA
 //
 // Blackwell's MMA (tcgen05.mma) is issued by a single thread, reads operands via
 // shared-memory matrix descriptors, and accumulates into a Tensor Memory address.

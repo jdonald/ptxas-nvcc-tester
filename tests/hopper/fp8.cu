@@ -5,6 +5,8 @@
 //@ desc: 8-bit floating point conversion instructions (E4M3/E5M2) used by Hopper FP8 math
 //@ expect_ptx: cvt\.rn\.satfinite\.e4m3x2\.f32
 //@ expect_ptx: cvt\.rn\.satfinite\.e5m2x2\.f32
+//@ expect_sass: F2FP\.SATFINITE\.E4M3
+//@ expect_sass: F2FP\.SATFINITE\.E5M2
 //
 // Hopper added native FP8 formats E4M3 and E5M2. cvt.*.e4m3x2/e5m2x2 packs two
 // fp32 values into a .b16 holding two 8-bit floats.

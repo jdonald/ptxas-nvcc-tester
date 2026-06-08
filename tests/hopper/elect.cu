@@ -4,6 +4,7 @@
 //@ feature: Leader-thread election (elect.sync)
 //@ desc: Hopper single-instruction election of one leader lane from a warp subset
 //@ expect_ptx: elect\.sync
+//@ expect_sass: ELECT
 //
 // elect.sync picks a single "leader" lane among a member mask in one instruction,
 // commonly used so that exactly one thread issues TMA / mbarrier operations.

@@ -6,6 +6,7 @@
 //@ expect_ptx: tcgen05\.alloc\.cta_group::1\.sync\.aligned\.shared::cta\.b32
 //@ expect_ptx: tcgen05\.relinquish_alloc_permit
 //@ expect_ptx: tcgen05\.dealloc
+//@ expect_sass: UTCATOMSWS
 //
 // Blackwell (B200, sm_100a) introduced a separate on-chip "Tensor Memory" (TMEM)
 // that feeds the 5th-gen tensor cores. tcgen05.alloc reserves a number of TMEM

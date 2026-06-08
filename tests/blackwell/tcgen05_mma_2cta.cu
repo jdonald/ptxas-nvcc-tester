@@ -5,6 +5,7 @@
 //@ desc: Blackwell paired-CTA MMA where two CTAs cooperate on one larger MMA across their Tensor Memory
 //@ expect_ptx: tcgen05\.mma\.cta_group::2\.kind::f16
 //@ expect_ptx: tcgen05\.commit\.cta_group::2
+//@ expect_sass: UTCHMMA\.2CTA
 //
 // Blackwell can run an MMA across a *pair* of CTAs (cta_group::2): the two CTAs
 // in a cluster jointly produce a larger output, each owning half in its Tensor
