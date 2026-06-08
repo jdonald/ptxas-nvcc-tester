@@ -149,6 +149,15 @@ def gencode_flags(arch: str) -> list[str]:
     ]
 
 
+# Accelerated/family targets that --list-gpu-code may omit, so we probe them.
+ACCEL_PROBE = ["sm_90a", "sm_100a", "sm_101a", "sm_103a", "sm_120a", "sm_121a"]
+
+# Candidate SM codes a future "Rubin"-class target might use. NVIDIA has NOT
+# published Rubin's compute capability, so these are best-effort guesses: a test
+# using `//@ arch_any:` activates on whichever the installed toolkit actually
+# supports, and `--list-arch` reveals the real one once a toolkit ships it.
+RUBIN_CANDIDATES = ["sm_110a", "sm_110", "sm_115a", "sm_115", "sm_130a", "sm_130"]
+
 _ARCH_SUPPORT_CACHE: dict[str, bool] = {}
 
 
@@ -175,8 +184,10 @@ def list_supported_arches(tc: Toolchain) -> list[str]:
         arches = [ln.strip() for ln in res.stdout.splitlines() if ln.strip().startswith("sm_")]
     except OSError:
         pass
-    # Accelerated / family-specific targets are not always listed -- probe them.
-    for extra in ["sm_90a", "sm_100a", "sm_101a", "sm_103a", "sm_120a", "sm_110a"]:
+    # Accelerated / family-specific targets are not always listed -- probe them,
+    # along with the speculative next-gen ("Rubin") candidates so a fresh toolkit
+    # reveals the real one here.
+    for extra in ACCEL_PROBE + RUBIN_CANDIDATES:
         if extra not in arches and arch_supported(tc, extra):
             arches.append(extra)
     return sorted(set(arches))
@@ -190,7 +201,8 @@ class Test:
     path: Path
     name: str
     family: str
-    arch: str
+    arch: str                       # primary/display target (first candidate)
+    arch_candidates: list[str] = field(default_factory=list)
     desc: str = ""
     feature: str = ""
     expect_ptx: list[str] = field(default_factory=list)
@@ -207,6 +219,7 @@ def parse_test(path: Path) -> Test:
     name = path.stem
     family = DIR_TO_FAMILY.get(path.parent.name.lower(), "Other")
     arch = ""
+    arch_any: list[str] = []
     desc = feature = ""
     expect_ptx: list[str] = []
     expect_sass: list[str] = []
@@ -222,6 +235,8 @@ def parse_test(path: Path) -> Test:
             family = val
         elif key == "arch":
             arch = val
+        elif key == "arch_any":
+            arch_any += [a.strip() for a in val.split(",") if a.strip()]
         elif key in ("desc", "description"):
             desc = val
         elif key == "feature":
@@ -232,9 +247,10 @@ def parse_test(path: Path) -> Test:
             expect_sass.append(val)
         elif key == "expect_sass_any":
             expect_sass_any.append(val)
-    if not arch:
-        raise ValueError(f"{path}: missing required '//@ arch:' metadata")
-    return Test(path, name, family, arch, desc, feature,
+    candidates = arch_any or ([arch] if arch else [])
+    if not candidates:
+        raise ValueError(f"{path}: missing required '//@ arch:' (or '//@ arch_any:') metadata")
+    return Test(path, name, family, candidates[0], candidates, desc, feature,
                 expect_ptx, expect_sass, expect_sass_any)
 
 
@@ -257,6 +273,7 @@ class Result:
     status: str          # PASS / FAIL / SKIP
     reason: str = ""
     details: list[str] = field(default_factory=list)
+    arch_used: str = ""  # the candidate actually built (may differ from test.arch)
 
 
 def _check_patterns(text: str, patterns: list[str], require_all: bool):
@@ -273,18 +290,22 @@ def _check_patterns(text: str, patterns: list[str], require_all: bool):
 
 
 def run_test(tc: Toolchain, t: Test, keep: bool, verbose: bool) -> Result:
-    if not arch_supported(tc, t.arch):
-        return Result(t, "SKIP", f"{t.arch} not supported by this toolkit")
+    # Pick the first candidate target the installed toolkit can actually build.
+    arch = next((a for a in t.arch_candidates if arch_supported(tc, a)), None)
+    if arch is None:
+        tried = "/".join(t.arch_candidates)
+        return Result(t, "SKIP", f"no supported target among {tried}")
 
     BUILD_DIR.mkdir(exist_ok=True)
     fatbin = BUILD_DIR / f"{t.name}.fatbin"
 
     # 1. Compile (nvcc front-end + ptxas) ----------------------------------- #
-    cmd = [tc.nvcc, "-fatbin", str(t.path), "-o", str(fatbin), *gencode_flags(t.arch)]
+    cmd = [tc.nvcc, "-fatbin", str(t.path), "-o", str(fatbin), *gencode_flags(arch)]
     comp = subprocess.run(cmd, capture_output=True, text=True)
     if comp.returncode != 0 or not fatbin.exists():
         details = ["$ " + " ".join(cmd), comp.stderr.strip() or comp.stdout.strip()]
-        return Result(t, "FAIL", "compilation failed (ptxas rejected the feature)", details)
+        return Result(t, "FAIL", "compilation failed (ptxas rejected the feature)",
+                      details, arch_used=arch)
 
     # 2/3. Disassemble the *binary* with cuobjdump -------------------------- #
     ptx = subprocess.run([tc.cuobjdump, "-ptx", str(fatbin)],
@@ -316,8 +337,8 @@ def run_test(tc: Toolchain, t: Test, keep: bool, verbose: bool) -> Result:
         ok = ok and any_ok
 
     # 4. Architecture sanity check ----------------------------------------- #
-    _, real = arch_to_virtual_real(t.arch)
-    arch_present = (real in ptx) or (real in sass) or (t.arch in ptx) or (t.arch in sass)
+    _, real = arch_to_virtual_real(arch)
+    arch_present = (real in ptx) or (real in sass) or (arch in ptx) or (arch in sass)
     details.append(f"  arch {real} present in binary : {'yes' if arch_present else 'NO'}")
     ok = ok and arch_present
 
@@ -325,8 +346,9 @@ def run_test(tc: Toolchain, t: Test, keep: bool, verbose: bool) -> Result:
         fatbin.unlink(missing_ok=True)
 
     if ok:
-        return Result(t, "PASS", "", details if verbose else [])
-    return Result(t, "FAIL", "binary analysis did not find expected feature", details)
+        return Result(t, "PASS", "", details if verbose else [], arch_used=arch)
+    return Result(t, "FAIL", "binary analysis did not find expected feature",
+                  details, arch_used=arch)
 
 
 # --------------------------------------------------------------------------- #
@@ -358,7 +380,8 @@ def main() -> int:
         fams = {f.lower() for f in args.family}
         tests = [t for t in tests if t.family.lower() in fams]
     if args.arch:
-        tests = [t for t in tests if t.arch in set(args.arch)]
+        want = set(args.arch)
+        tests = [t for t in tests if want.intersection(t.arch_candidates)]
     if args.filter:
         rx = re.compile(args.filter, re.IGNORECASE)
         tests = [t for t in tests if rx.search(t.name)]
@@ -369,7 +392,8 @@ def main() -> int:
             if t.family != cur:
                 cur = t.family
                 print(bold(f"\n{cur}"))
-            print(f"  {t.name:32s} {dim(t.arch):10s} {t.desc}")
+            arch_label = t.arch if len(t.arch_candidates) == 1 else "|".join(t.arch_candidates)
+            print(f"  {t.name:32s} {dim(arch_label):10s} {t.desc}")
         print(f"\n{len(tests)} test(s).")
         return 0
 
@@ -407,7 +431,8 @@ def main() -> int:
             tag = yellow("SKIP")
         else:
             tag = red("FAIL")
-        line = f"  [{tag}] {t.name:30s} {dim(t.arch)}"
+        arch_label = res.arch_used or t.arch
+        line = f"  [{tag}] {t.name:30s} {dim(arch_label)}"
         if res.reason and res.status != "PASS":
             line += f"  {dim('— ' + res.reason)}"
         print(line)
@@ -428,7 +453,7 @@ def main() -> int:
         print(red("\nFailures:"))
         for r in results:
             if r.status == "FAIL":
-                print(f"  {r.test.name} ({r.test.arch}): {r.reason}")
+                print(f"  {r.test.name} ({r.arch_used or r.test.arch}): {r.reason}")
                 for d in r.details:
                     print(dim(d))
         return 1

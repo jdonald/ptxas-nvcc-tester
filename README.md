@@ -18,9 +18,14 @@ It covers features introduced across four generations:
 | **Blackwell** (B200) | `sm_100a` | 12.8 | Tensor Memory (`tcgen05.alloc`/`ld`/`st`), 5th-gen MMA (`tcgen05.mma`), **2-CTA cooperative MMA** (`cta_group::2`), narrow precision FP8/FP6/FP4 (`kind::f8f6f4`) |
 | **Rubin** (next-gen) | `sm_110a`*| TBD  | Forward-looking codegen probe (auto-skips until a toolkit supports it) |
 
-\* `sm_110a` is a placeholder — NVIDIA has not published Rubin's compute
-capability yet. The test skips on every shipping toolkit and turns into a live
-check the moment a CUDA release adds the real target (just update one line).
+\* NVIDIA has not published Rubin's compute capability yet, so the probe uses
+`//@ arch_any:` with a list of candidate SMs (`sm_110a`, `sm_110`, `sm_115a`, …)
+and builds whichever one the installed toolkit actually supports — otherwise it
+SKIPs. **Will a newer toolkit (e.g. CUDA 13.x) make Rubin work?** Only if that
+toolkit's `ptxas` ships a Rubin `sm_` target; that is the gating factor and you
+can check it directly with `python3 run_tests.py --list-arch`. If the real SM
+turns out to differ from every candidate, add it to the `arch_any` line in
+`tests/rubin/rubin_probe.cu` and the test goes live — no harness change needed.
 
 Tests whose target architecture isn't supported by your installed toolkit are
 reported as **SKIP**, so an older CUDA still passes its relevant subset.

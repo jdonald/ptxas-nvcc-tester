@@ -20,7 +20,8 @@ Metadata lives in `//@ key: value` comments that must start the line:
 |--------------------|------------------------------------------------------------------------|
 | `name`             | Test id (defaults to the file stem).                                    |
 | `family`           | Ampere / Hopper / Blackwell / Rubin (defaults to the directory name).   |
-| `arch`             | **Required.** Target SM, e.g. `sm_80`, `sm_90a`, `sm_100a`.             |
+| `arch`             | Target SM, e.g. `sm_80`, `sm_90a`, `sm_100a`. Required unless `arch_any`. |
+| `arch_any`         | Comma-separated candidate SMs; the harness builds the first one the toolkit supports (else SKIP). Use for forward-looking targets whose SM isn't pinned yet. |
 | `feature`          | Human-readable feature label.                                          |
 | `desc`             | One-line description shown in `--list`.                                 |
 | `expect_ptx`       | Regex that **must** appear in `cuobjdump -ptx` output. Repeatable.      |
